@@ -5,7 +5,7 @@
 [![Build Executables](https://github.com/Hexadecinull/NERD/actions/workflows/build.yml/badge.svg)](https://github.com/Hexadecinull/NERD/actions/workflows/build.yml)
 [![Licence: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENCE)
 
-NERD automates a CDL-guided, bit-exact disassembly pipeline for NES ROMs: split the ROM → build a `da65` info file from a Mesen 2 Code/Data Log → disassemble with `da65` → reassemble with `ca65`/`ld65` → verify the rebuilt ROM is byte-for-byte identical to the original. It wraps that workflow in a Python library, a CLI, and a desktop GUI.
+NERD automates a NESASM-native, bit-exact NES ROM workflow: split the ROM → generate banked 6502 assembly and CHR PCX assets → assemble with NESASM 3.1 → restore the original header/trainer → verify byte-for-byte identity. It wraps that workflow in a Python library, a CLI, and a desktop GUI.
 
 **Documentation:** this README covers the essentials. For depth, see [docs/USAGE.md](docs/USAGE.md) (full CLI/GUI reference, getting a CDL from Mesen 2, troubleshooting), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (how it works and why), [docs/BUILDING.md](docs/BUILDING.md) (building standalone executables), and [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) (contribution guide).
 
@@ -19,27 +19,18 @@ NERD is a reverse-engineering and educational tool for homebrew developers, stud
 
 ## Getting Started
 
-### 1. Install the cc65 toolchain
+### 1. Install NESASM 3.1
 
-NERD orchestrates `da65`, `ca65`, and `ld65` from the [cc65](https://cc65.github.io/) suite, it doesn't bundle them, so this is a separate install regardless of how you get NERD itself in step 2.
+NERD invokes the NESASM 3.1 executable directly. It does not require cc65, da65, ca65 or ld65. Build NESASM from the supplied source tree with its Makefile, or obtain a compatible NESASM 3.1 build. Place `nesasm` (Linux/macOS) or `nesasm.exe` (Windows) on `PATH`.
 
-- **Debian / Ubuntu / WSL:**
-  ```bash
-  sudo apt update
-  sudo apt install cc65
-  ```
-- **macOS**, via [Homebrew](https://brew.sh/):
-  ```bash
-  brew install cc65
-  ```
-- **Windows:** there's no package-manager one-liner. Download the latest Windows build from [cc65's GitHub releases](https://github.com/cc65/cc65/releases), extract it somewhere permanent (e.g. `C:\cc65`), then add its `bin` folder to your `PATH`: Settings → search "environment variables" → **Edit the system environment variables** → **Environment Variables** → edit the `Path` variable → add `C:\cc65\bin`. Restart any open terminal windows afterward, since `PATH` changes don't apply to ones already running.
-- **Other Linux distributions:** check your package manager first (`dnf search cc65`, `pacman -Ss cc65`, etc.); if it isn't packaged, see the [NESdev wiki's cc65 install guide](https://www.nesdev.org/wiki/Installing_CC65) for building from source.
+Check discovery with:
 
-Confirm it's on `PATH` before moving on:
-
-```bash
-da65 --version
+```powershell
+Get-Command nesasm -ErrorAction Stop
+nerd check
 ```
+
+On Windows, add the directory containing `nesasm.exe` to the user or system `Path`, then open a new terminal.
 
 ### 2. Install NERD
 
@@ -67,19 +58,19 @@ Pick one:
 nerd check
 ```
 
-This confirms `da65`/`ca65`/`ld65` are found. If it reports anything missing, revisit step 1. Once it's clean, you're ready. See [Usage](#usage) below, or [docs/USAGE.md](docs/USAGE.md) for the full walkthrough including getting a CDL log from Mesen 2.
+This confirms NESASM 3.1 is found. If it reports anything missing, revisit step 1. Once it's clean, you're ready. See [Usage](#usage) below, or [docs/USAGE.md](docs/USAGE.md) for the full walkthrough including getting a CDL log from Mesen 2.
 
 ## How it works
 
-1. **Split**: reads iNES/NES 2.0 headers and extracts header, trainer, PRG and CHR data.
-2. **Generate source**: PRG up to 32 KiB is analysed by `da65`; larger PRG is represented as editable 16 KiB bank `.byte` listings. CHR-ROM is represented as editable 1 KiB banks of 16-byte NES 2bpp tile records.
-3. **Reassemble & verify**: the small-PRG path uses `ca65`/`ld65` for header and PRG, then appends CHR reconstructed from its tile source. The banked path reconstructs PRG and CHR from their editable `.byte` listings. Both paths SHA-256-compare the result against the original ROM.
+1. **Split:** parse the iNES/NES 2.0 header and extract the original header, optional trainer, PRG-ROM and CHR-ROM.
+2. **Generate NESASM source:** emit one `.asm` file per physical 8 KiB PRG bank (32 files for 256 KiB; 64 for 512 KiB). CDL-marked code is rendered as 6502 mnemonics; unclassified bytes remain `.BYTE` directives. MMC1/MMC3 analysis additionally records mapper-state-aware reachability.
+3. **Generate CHR graphics:** emit one indexed PCX atlas per physical 1 KiB CHR bank (typically 128 files for 128 KiB CHR; up to 256 for 256 KiB). The master CHR source groups eight PCX atlases per 8 KiB bank using NESASM `.incchr`.
+4. **Assemble:** run NESASM 3.1 with `-raw` against `smb3_nesasm.asm`. NERD then prepends the exact original header and trainer, because NESASM's iNES header directives do not represent every original header bit.
+5. **Verify:** compare SHA-256 hashes of the original ROM and assembled ROM. A matching hash confirms byte-for-byte identity.
 
-CDL data is technically optional, but treat that as "the pipeline won't refuse to run without it," not as "it works fine without it." Without a CDL file, `da65` falls back to its own default heuristics, which (verified while building this tool, not just assumed) can misidentify data tables as code badly enough that `ca65` fails to reassemble the result at all (typically a relative-branch "Range error"), rather than just being less readable. Real NES games mix code and data too densely for reliable static disassembly without a runtime trace; a CDL log is what actually makes the bit-exact rebuild work in practice, so generate one in Mesen 2 first unless you're disassembling something trivial.
+**Supported image sizes:** up to 512 KiB PRG-ROM and 256 KiB CHR-ROM. NESASM bank numbering is 8 KiB; the supported maximum occupies 64 PRG banks plus 32 CHR banks. CHR pixels are NES 2bpp (four pixel indices per tile); the 256-entry PCX palette is an image-format palette, not 256 colours encoded in NES CHR.
 
-**ROM size support:** up to **512 KiB PRG-ROM** and **256 KiB CHR-ROM**, including iNES and NES 2.0 size fields. PRG images up to 32 KiB use `da65` for 6502 instruction disassembly. Larger PRG images are split into independent 16 KiB banks and emitted as editable, lossless `.byte` source listings; NERD does not pretend those banks occupy one simultaneous 16-bit CPU address window. CHR-ROM is decoded into 1 KiB source files containing 16-byte NES 2bpp tile records (eight low-plane rows followed by eight high-plane rows). CHR is graphics data, not 6502 instructions. For banked PRG projects, `nerd verify` rebuilds from the generated PRG/CHR `.byte` source and checks SHA-256. For ≤32 KiB PRG, the existing `da65` → `ca65`/`ld65` workflow remains in use. A 512-byte trainer, if present, is preserved too. Mapper-specific runtime bank mapping and automatic code/data classification across switched banks remain future work.
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full reasoning behind these constraints, the CDLv2 format spec, and other design decisions.
+The generated NESASM project is the actual assembly input. The extracted `header.bin`, `trainer.bin`, `prg.bin` and `chr.bin` are retained as original comparison/reference material, not substituted for the assembly output during verification.
 
 ## Usage
 
@@ -103,7 +94,7 @@ nerd disasm game.nes --cdl game.cdl -o build/
 # Rebuild and verify an existing project directory against the original ROM
 nerd verify build/ game.nes
 
-# Check that da65/ca65/ld65 are installed and on PATH
+# Check that NESASM 3.1 are installed and on PATH
 nerd check
 
 # Print the installed NERD version
@@ -134,11 +125,11 @@ nerd.spec                          # PyInstaller build spec (see docs/BUILDING.m
 nerd/
 ├── core/
 │   ├── rom.py         # iNES/NES 2.0 header parsing + ROM splitting
-│   ├── cdl.py          # CDL parsing (incl. CDLv2 + CRC check) → da65 RANGE directives
+│   ├── cdl.py          # Mesen CDL parsing and code/data classification
 │   ├── info_gen.py      # game.info generation
-│   ├── build.py          # ca65/ld65 invocation + SHA-256 verification
+│   ├── build.py          # NESASM 3.1 invocation + SHA-256 verification
 │   ├── pipeline.py        # orchestrates the full workflow
-│   └── tools.py            # da65/ca65/ld65 discovery
+│   └── tools.py            # NESASM 3.1 discovery
 ├── resources/
 │   └── labels.py            # standard PPU/APU/vector LABEL definitions
 ├── gui/
@@ -158,12 +149,12 @@ pip install -e ".[dev]"   # adds pytest, ruff, mypy
 ruff check .               # lint
 ruff format .              # format
 mypy nerd                  # type-check
-pytest tests/ -v           # unit tests + a real-toolchain integration test (needs cc65; auto-skips without it)
+pytest tests/ -v           # unit tests + a real-toolchain integration test (needs NESASM 3.1; auto-skips without it)
 ```
 
 Four things run automatically:
 
-- **CI** (`ci.yml`): lints with `ruff`, type-checks with `mypy`, and runs the test suite (installing `cc65` first so the integration test actually exercises `da65`/`ca65`/`ld65`, not just skips).
+- **CI** (`ci.yml`): lints with `ruff`, type-checks with `mypy`, and runs the test suite. NESASM integration tests run when NESASM 3.1 is available.
 - **CodeQL** (`codeql.yml`): GitHub's static security analysis, on every push/PR plus a weekly scheduled scan.
 - **Build Executables** (`build.yml`): builds standalone `nerd` binaries for Windows/macOS/Linux via the committed `nerd.spec` whenever a `v*` tag is pushed (or manually via workflow dispatch), and attaches them to a GitHub release. See [docs/BUILDING.md](docs/BUILDING.md) for the packaging gotcha (`pathex`/editable installs) this works around.
 - **Dependabot** (`dependabot.yml`): weekly, grouped update PRs for Python dev dependencies and GitHub Actions versions, with a short cooldown so a freshly-published version has a few days to prove itself first.
@@ -178,7 +169,7 @@ MIT. See [LICENCE](LICENCE).
 
 ## Acknowledgments
 
-Built on top of the [`cc65`](https://cc65.github.io/) toolchain and [Mesen 2](https://www.mesen.ca/)'s Code/Data Logger.
+Built around NESASM 3.1 and [Mesen 2](https://www.mesen.ca/)'s Code/Data Logger.
 
 ## Mapper-aware NESASM output (MMC1 / MMC3)
 
@@ -252,10 +243,9 @@ representation.
 
 The generated analysis listings use NESASM's `.org` and `.db` directives,
 semicolon comments, standard 6502 mnemonics and NESASM label placement
-(bare labels at column 1). They deliberately do not emit ca65-only constructs
-such as `.segment`, `.byte`, `.incbin` or linker directives. The supplied
-NESASM source confirms `.org`, `.db`, `.dw`, `.include` and `.incbin` are
-native pseudo-operations; `.byte` is not used as an alias for `.db`.
+(bare labels at column 1). They do not emit ca65 segments or linker directives. The supplied NESASM 3.1
+source confirms `.org`, `.db`, `.dw`, `.byte`, `.include`, `.incbin`, `.bank`
+and `.incchr` are supported pseudo-operations.
 
 ## NESASM 3.1 output and CHR PCX atlases
 
@@ -271,8 +261,8 @@ CHR-ROM is exported as one indexed PCX atlas per physical 1 KiB CHR bank under
 pixels (8x8 tiles), with pixel indices 0..3. The PCX contains a 256-entry
 palette table for compatibility with NESASM's 8-bit/one-plane PCX decoder;
 only four indices are meaningful because NES CHR is 2bpp. The corresponding
-source uses NESASM's `.INCHR "CHR/chrNNN.pcx"` pseudo-op, which converts the
-image into native 8x8 planar NES tiles. NESASM's `.INCHR` implementation
+source uses NESASM's `.INCCHR "CHR/chrNNN.pcx"` pseudo-op, which converts the
+image into native 8x8 planar NES tiles. NESASM's `.incchr` implementation
 accepts an entire PCX image or explicit tile-grid dimensions. Its documented
 image limit is 1024x768 pixels, so the per-bank atlases remain comfortably
 within that limit. The metadata file `chr_tiles.json` describes the tile count
@@ -280,7 +270,7 @@ and the supported 256x256 tile-grid indexing range; a 256 KiB CHR image itself
 contains 16,384 tiles (128x128 tiles), not 65,536.
 
 NESASM 3.1's source defines both `.BYTE` and `BYTE` as byte-emission aliases.
-NERD emits `.BYTE` in generated assembly. `.INCHR` is the NESASM PCX-to-CHR
+NERD emits `.BYTE` in generated assembly. `.incchr` is the NESASM PCX-to-CHR
 conversion directive. PCX-derived source is intended for NESASM reassembly;
 the verifier's initial bit-exact baseline deliberately uses original extracted
 `chr.bin` so that PCX conversion does not silently alter bytes if the source
@@ -296,10 +286,17 @@ NERD emits a NESASM-oriented source view alongside its canonical extracted ROM b
 - `CHR_NESASM/chr.asm`: groups eight PCX atlases into each 8 KiB CHR bank and invokes NESASM's `.incchr` directive.
 - `smb3_nesasm.asm`: top-level NESASM 3.1 entry point including all PRG and CHR source.
 
-The supplied NESASM 3.1 source was inspected, including `source/inst.h`, `source/command.c`, `source/pcx.c`, `source/nes.c`, `source/defs.h`, and `usage.txt`. The actual directive is `INCCHR` / `.INCCHR` (not `INCHR`); it accepts a PCX filename alone to consume the complete image, or optional tile-grid extraction arguments. Its PCX loader accepts 8-bit, one-plane indexed PCX files, and its NES tile packer uses only the low two bits of each pixel index. Accordingly, NERD writes a 256-entry PCX palette but uses pixel indices 0–3 only: NES CHR remains 2bpp and cannot encode 256 independent colours.
+The supplied NESASM 3.1 source was inspected, including `source/inst.h`, `source/command.c`, `source/pcx.c`, `source/nes.c`, `source/defs.h`, and `usage.txt`. The actual directive is `INCCHR` / `.incchr` (not `INCHR`); it accepts a PCX filename alone to consume the complete image, or optional tile-grid extraction arguments. Its PCX loader accepts 8-bit, one-plane indexed PCX files, and its NES tile packer uses only the low two bits of each pixel index. Accordingly, NERD writes a 256-entry PCX palette but uses pixel indices 0–3 only: NES CHR remains 2bpp and cannot encode 256 independent colours.
 
 NESASM's `BANK` and `ORG` select an 8 KiB ROM bank and CPU/PPU page; directives are emitted with indentation so the assembler parses dotted pseudo-instructions rather than treating them as local symbols. `.BYTE` is supported by the supplied source. The CHR master source assigns CHR banks after the PRG 8 KiB bank range.
 
 Indirect 6502 operands are rendered in NESASM bracket notation (`[$xx,X]`, `[$xx],Y`, and `[$xxxx]`) rather than ca65-style parentheses.
 
-The raw `header.bin`, `prg.bin`, and `chr.bin` remain the canonical byte-exact baseline inputs. The generated NESASM project is a separate source view; use NESASM itself to assemble edited listings.
+The extracted `header.bin`, `prg.bin`, and `chr.bin` are retained as reference data. The generated NESASM project is the actual build input; NERD assembles it and compares the resulting complete ROM against the original.
+
+
+## NESASM-only build workflow
+
+NERD no longer requires or invokes `da65`, `ca65`, or `ld65`. Install NESASM 3.1 and ensure `nesasm` (or `nesasm.exe`) is on `PATH`. `nerd check` checks only this assembler. Both the CLI and GUI invoke NESASM with `-raw`; NERD then prepends the exact original 16-byte header and optional trainer before comparing SHA-256 hashes. This preserves header bits that NESASM's iNES directives do not model.
+
+Run `nerd run game.nes --cdl game.cdl -o build/` to generate the NESASM source, assemble it, and verify the result. The generated top-level file is `smb3_nesasm.asm`. PRG source is split into physical 8 KiB bank files; CHR source uses `.incchr` with indexed PCX atlases.
