@@ -3,7 +3,7 @@
 [![CI](https://github.com/Hexadecinull/NERD/actions/workflows/ci.yml/badge.svg)](https://github.com/Hexadecinull/NERD/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/Hexadecinull/NERD/actions/workflows/codeql.yml/badge.svg)](https://github.com/Hexadecinull/NERD/actions/workflows/codeql.yml)
 [![Build Executables](https://github.com/Hexadecinull/NERD/actions/workflows/build.yml/badge.svg)](https://github.com/Hexadecinull/NERD/actions/workflows/build.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Licence: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENCE)
 
 NERD automates a CDL-guided, bit-exact disassembly pipeline for NES ROMs: split the ROM → build a `da65` info file from a Mesen 2 Code/Data Log → disassemble with `da65` → reassemble with `ca65`/`ld65` → verify the rebuilt ROM is byte-for-byte identical to the original. It wraps that workflow in a Python library, a CLI, and a desktop GUI.
 
@@ -78,7 +78,7 @@ This confirms `da65`/`ca65`/`ld65` are found. If it reports anything missing, re
 
 CDL data is technically optional, but treat that as "the pipeline won't refuse to run without it," not as "it works fine without it." Without a CDL file, `da65` falls back to its own default heuristics, which (verified while building this tool, not just assumed) can misidentify data tables as code badly enough that `ca65` fails to reassemble the result at all (typically a relative-branch "Range error"), rather than just being less readable. Real NES games mix code and data too densely for reliable static disassembly without a runtime trace; a CDL log is what actually makes the bit-exact rebuild work in practice, so generate one in Mesen 2 first unless you're disassembling something trivial.
 
-**What's supported:** any ROM whose PRG-ROM is ≤32KB, which is what actually determines whether it fits in a single linearly-disassembled `$8000`–`$FFFF` block. CHR data is never disassembled, it's copied through as a raw binary include, so its size (including CHR-RAM, i.e. no CHR-ROM at all) doesn't matter. A 512-byte trainer, if present, is split out and reassembled too. Mapper number by itself isn't a hard gate: this pipeline was validated end-to-end (bit-exact SHA-256 match) against a commercial mapper 1 (MMC1) game with 32KB PRG, not just mapper 0/NROM. What NERD doesn't yet support is PRG-ROM **larger** than 32KB, i.e. carts that bank-switch *more* PRG than fits in one window. That needs per-bank splitting and a bank-switching-aware linker config, which is a good first contribution if you're interested.
+**What's supported:** any ROM whose PRG-ROM is ≤512KB, which is what actually determines whether it fits in a single linearly-disassembled `$8000`–`$FFFF` block. CHR data is never disassembled, it's copied through as a raw binary include, so its size (including CHR-RAM, i.e. no CHR-ROM at all) doesn't matter. A 512-byte trainer, if present, is split out and reassembled too. Mapper number by itself isn't a hard gate: this pipeline was validated end-to-end (bit-exact SHA-256 match) against a commercial mapper 1 (MMC1) game with 32KB PRG, not just mapper 0/NROM. What NERD doesn't yet support is PRG-ROM **larger** than 512KB, i.e. carts that bank-switch *more* PRG than fits in one window. That needs per-bank splitting and a bank-switching-aware linker config, which is a good first contribution if you are interested.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full reasoning behind these constraints, the CDLv2 format spec, and other design decisions.
 
@@ -171,11 +171,11 @@ Four things run automatically:
 
 ## Contributing
 
-Issues and PRs are welcome. Bank-switched mapper support (for PRG >32KB: MMC1, MMC3, UxROM, CNROM, ...) is the biggest gap and a great place to start. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full guide: dev setup, coding conventions, the copyrighted-ROM-fixtures rule, and a concrete walkthrough of where mapper support would need to change. Issue templates are set up for [bug reports](.github/ISSUE_TEMPLATE/bug_report.yml), [feature requests](.github/ISSUE_TEMPLATE/feature_request.yml), and [mapper support requests](.github/ISSUE_TEMPLATE/mapper_support.yml) specifically.
+Issues and PRs are welcome. Bank-switched mapper support (for PRG >512KB: MMC1, MMC3, MMC5, UxROM, CNROM, ...) is the biggest gap and a great place to start. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full guide: dev setup, coding conventions, the copyrighted-ROM-fixtures rule, and a concrete walkthrough of where mapper support would need to change. Issue templates are set up for [bug reports](.github/ISSUE_TEMPLATE/bug_report.yml), [feature requests](.github/ISSUE_TEMPLATE/feature_request.yml), and [mapper support requests](.github/ISSUE_TEMPLATE/mapper_support.yml) specifically.
 
-## License
+## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENCE](LICENCE).
 
 ## Acknowledgments
 
