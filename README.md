@@ -47,7 +47,7 @@ Pick one:
 2. If you want the GUI, make sure Tkinter is available. It's bundled with the standard python.org/Microsoft Store installers on Windows/macOS; on some Linux distributions it's a separate package: `sudo apt install python3-tk`.
 3. Clone and install:
    ```bash
-   git clone https://github.com/Hexadecinull/NERD.git
+   git clone https://github.com/AaravLegend-OS/NERD.git
    cd NERD
    pip install -e .
    ```
