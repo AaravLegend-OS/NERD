@@ -142,7 +142,7 @@ tests/                          # pytest, unit tests plus a real-toolchain integ
 ## Development
 
 ```bash
-git clone https://github.com/Hexadecinull/NERD.git
+git clone https://github.com/AaravLegend-OS/NERD.git
 cd NERD
 pip install -e ".[dev]"   # adds pytest, ruff, mypy
 
